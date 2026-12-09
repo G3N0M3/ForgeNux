@@ -1,0 +1,25 @@
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# User save data & local runtime state (never commit personal saves)
+data/*.json
+data/.*.tmp
+
+# Editor / OS clutter
+.DS_Store
+*.swp
+*.swo

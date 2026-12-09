@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""Entrypoint launcher for ForgeNux."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+ROOT_DIR = Path(__file__).resolve().parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+
+def _bootstrap(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    if "--version" in args or "-V" in args:
+        from forge import __version__
+
+        print(f"ForgeNux v{__version__}")
+        return 0
+
+    try:
+        import rich  # noqa: F401
+    except ImportError:
+        sys.stderr.write(
+            "Error: The 'rich' package is required to run ForgeNux.\n"
+            "Install it with: pip install rich\n"
+        )
+        return 1
+
+    from forge.app import main
+
+    try:
+        return main()
+    except (KeyboardInterrupt, EOFError):
+        print("\nThanks for playing ForgeNux!")
+        return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(_bootstrap())
