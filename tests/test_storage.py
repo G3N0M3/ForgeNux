@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import io
 import json
 import random
 
+from rich.console import Console
+
+from forge.app import _handle_load_slot
 from forge.engine.engine import Blade, ForgeEngine
 from forge.engine.items import SOUL_ITEM_BY_ID, StrikeOutcome
 from forge.storage import (
@@ -228,3 +232,43 @@ def test_legacy_save_slot_backwards_compatibility(tmp_path):
     assert [r.id for r in restored.relics] == ["iron_wedge"]
     assert restored.blade is not None and restored.blade.strikes == 30
     assert {"dagger:1", "longsword:3"}.issubset(restored.seen_forms)
+
+
+def test_load_slot_delete_requires_confirmation(tmp_path, monkeypatch):
+    saves = SaveSlotManager(tmp_path / "saves.json")
+    eng = ForgeEngine(rng=random.Random(3))
+    eng.day = 4
+    eng.money = 123
+    saves.save_slot(1, eng)
+
+    def _run_inputs(answers: list[str]) -> tuple[list[str], str]:
+        out = io.StringIO()
+        con = Console(file=out, width=75, height=35, force_terminal=False, color_system=None)
+        prompts: list[str] = []
+        it = iter(answers)
+
+        def fake_input(prompt: str = "") -> str:
+            prompts.append(prompt)
+            return next(it)
+
+        monkeypatch.setattr(con, "input", fake_input)
+        assert _handle_load_slot(con, saves) is None
+        return prompts, out.getvalue()
+
+    # Empty slot (2) reports already empty without prompting for Y/N
+    prompts_empty, output_empty = _run_inputs(["d", "2", "b"])
+    assert not any("Confirm delete" in p for p in prompts_empty)
+    assert "Slot 2 is already empty." in output_empty
+    assert saves.load_engine(1) is not None
+
+    # Occupied slot (1): cancelling via 'n' or blank Enter keeps the save intact
+    prompts_cancel, output_cancel = _run_inputs(["d", "1", "n", "d", "1", "", "b"])
+    assert sum("Confirm delete Slot 1?" in p for p in prompts_cancel) == 2
+    assert "Cancelled deleting Slot 1." in output_cancel
+    assert saves.load_engine(1) is not None
+
+    # Confirming with 'y' deletes the save slot
+    prompts_confirm, output_confirm = _run_inputs(["d", "1", "y", "b"])
+    assert any("Confirm delete Slot 1?" in p for p in prompts_confirm)
+    assert "Deleted Slot 1." in output_confirm
+    assert saves.load_engine(1) is None

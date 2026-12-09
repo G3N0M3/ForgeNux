@@ -244,6 +244,7 @@ def build_save_slots_screen(
     save_slots: Sequence[SaveSlot | None],
     mode: str = "load",
     current_slot: int | None = None,
+    confirm_slot: int | None = None,
     notice: str = "",
     notice_style: str = "white",
 ) -> list[RenderableType]:
@@ -257,6 +258,7 @@ def build_save_slots_screen(
         grid = Table.grid(expand=True)
         grid.add_column(no_wrap=True)
         is_current = mode == "save" and current_slot == slot_num
+        is_confirm_delete = mode == "load" and confirm_slot == slot_num
 
         if slot is None:
             head = Text()
@@ -270,11 +272,13 @@ def build_save_slots_screen(
         else:
             mode_tag = " (Endless)" if slot.endless else ""
             head = Text()
-            head.append(f"[{slot_num}] ", style="bold cyan")
+            head.append(f"[{slot_num}] ", style="bold red" if is_confirm_delete else "bold cyan")
             head.append(f"Day {slot.day}{mode_tag}", style="bold yellow")
             head.append(f"  |  HP {slot.lives}/{slot.max_lives}", style="green" if slot.lives > 1 else "red")
             head.append(f"  |  ${slot.money:,}", style="bold bright_green")
-            if is_current:
+            if is_confirm_delete:
+                head.append("  [DELETE?]", style="bold red")
+            elif is_current:
                 head.append("  [CURRENT]", style="bold bright_cyan")
             grid.add_row(head)
             detail = _clip(
@@ -283,7 +287,12 @@ def build_save_slots_screen(
                 67,
             )
             grid.add_row(Text(f"    {detail}", style="white"))
-            border = "bright_cyan" if is_current else "cyan"
+            if is_confirm_delete:
+                border = "bold red"
+            elif is_current:
+                border = "bright_cyan"
+            else:
+                border = "cyan"
 
         panels.append(
             Panel(
@@ -301,12 +310,17 @@ def build_save_slots_screen(
         else "Pick Slot [1-3] to save & exit, or [X] to exit without saving."
     )
     panels.append(Align.center(Text(_clip(notice or default_msg, 71), style=notice_style)))
-    hint = (
-        "[1-3] Load Slot   [D] Delete Slot   [B] Back to Title"
-        if mode == "load"
-        else "[1-3] Save & Exit   [X] Exit (No Save)   [B] Back to Forge"
-    )
-    panels.append(Align.center(Text(hint, style="bold cyan")))
+    if mode == "load" and confirm_slot is not None:
+        hint = f"[Y] Permanently Delete Slot {confirm_slot}   [N] Cancel"
+        hint_style = "bold red"
+    else:
+        hint = (
+            "[1-3] Load Slot   [D] Delete Slot   [B] Back to Title"
+            if mode == "load"
+            else "[1-3] Save & Exit   [X] Exit (No Save)   [B] Back to Forge"
+        )
+        hint_style = "bold cyan"
+    panels.append(Align.center(Text(hint, style=hint_style)))
     return panels
 
 

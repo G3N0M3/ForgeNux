@@ -94,6 +94,16 @@ def test_title_and_save_slot_viewports(tmp_path):
     _assert_fits_viewport(build_title_screen(saves.list_slots()), "Title populated")
     _assert_fits_viewport(build_save_slots_screen(saves.list_slots(), mode="load"), "Save slots load full")
     _assert_fits_viewport(
+        build_save_slots_screen(
+            saves.list_slots(),
+            mode="load",
+            confirm_slot=2,
+            notice="Permanently delete Slot 2 (Day 7, $40)?",
+            notice_style="bold red",
+        ),
+        "Save slots delete confirm",
+    )
+    _assert_fits_viewport(
         build_save_slots_screen(saves.list_slots(), mode="save", current_slot=2),
         "Save slots save full",
     )

@@ -270,12 +270,37 @@ def _handle_load_slot(
             )
             if del_cmd != "b":
                 slot_num = int(del_cmd)
-                if saves.delete_slot(slot_num):
-                    notice = f"Deleted Slot {slot_num}."
-                    notice_style = "yellow"
-                else:
+                slots = saves.list_slots()
+                target_slot = slots[slot_num - 1]
+                if target_slot is None:
                     notice = f"Slot {slot_num} is already empty."
                     notice_style = "dim"
+                else:
+                    render_screen(
+                        console,
+                        build_save_slots_screen(
+                            slots,
+                            mode="load",
+                            confirm_slot=slot_num,
+                            notice=(
+                                f"Permanently delete Slot {slot_num} "
+                                f"(Day {target_slot.day}, ${target_slot.money:,})?"
+                            ),
+                            notice_style="bold red",
+                        ),
+                    )
+                    confirm = prompt_choice(
+                        console,
+                        f"Confirm delete Slot {slot_num}? [Y/N]:",
+                        ["y", "n"],
+                        default="n",
+                    )
+                    if confirm == "y" and saves.delete_slot(slot_num):
+                        notice = f"Deleted Slot {slot_num}."
+                        notice_style = "yellow"
+                    else:
+                        notice = f"Cancelled deleting Slot {slot_num}."
+                        notice_style = "dim"
             continue
 
         slot_num = int(cmd)
