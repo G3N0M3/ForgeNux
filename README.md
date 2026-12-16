@@ -2,18 +2,24 @@
 
 **ForgeNux** (*Forge + Linux*) is a turn-based, push-your-luck blacksmithing roguelite for the Linux terminal built with Python and [Rich](https://github.com/Textualize/rich), rendered inside a fixed **75-column × 35-line** pure-ASCII TUI viewport.
 
-## Requirements & Quick Start
+## Requirements & Installation
 
 - **Python**: `3.10+` (tested on `3.12`)
 - **Dependency**: `rich>=13.0` (`pip install rich`)
+- **Terminal**: At least **75 columns × 35 lines**
 
-Launch **ForgeNux** from anywhere:
+Clone the repository, install `rich`, and launch **ForgeNux**:
 
 ```bash
+git clone https://github.com/G3N0M3/ForgeNux.git
+cd ForgeNux
+python3 -m venv .venv
+source .venv/bin/activate
+pip install rich
 ./play_forge
 ```
 
-Check the current game version:
+Once installed, you can launch `./play_forge` from any directory (or check the game version):
 
 ```bash
 ./play_forge --version
