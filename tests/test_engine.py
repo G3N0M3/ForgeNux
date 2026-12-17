@@ -704,3 +704,134 @@ def test_all_35_items_registered_and_new_item_effects():
     assert combined_slots[StrikeOutcome.BIG_SUCCESS] == BASE_SLOTS[StrikeOutcome.BIG_SUCCESS] + 4
     eng.strike_blade()
     assert eng.has_active_strike_buff is False
+
+
+def test_day_30_equip_sword_protects_tribute_and_drives_ambush():
+    # Cannot equip before Day 30
+    eng_early = ForgeEngine(rng=_StubRng())
+    eng_early.day = FINALE_DAY - 1
+    assert not eng_early.equip_blade_at(0).ok
+
+    # On Day 30, equipping clears Tribute mark and chooses that specific sword for battle
+    eng = ForgeEngine(rng=_StubRng())
+    eng.day = FINALE_DAY
+    trib_a = Blade(weapon_id="runeblade", value=30000, strikes=35, selected_for_tribute=True)
+    trib_b = Blade(weapon_id="runeblade", value=25000, strikes=45, selected_for_tribute=True)
+    shard_spell = Blade(weapon_id="shard", value=800, strikes=50, selected_for_tribute=True)
+    spare_higher = Blade(weapon_id="longsword", value=900, strikes=55, selected_for_tribute=False)
+    eng.swords = [trib_a, trib_b, shard_spell, spare_higher]
+
+    # Index 2 is shard_spell (Form 6/6, Lv 50) — lower Lv than spare_higher (55)
+    res_eq = eng.equip_blade_at(2)
+    assert res_eq.ok
+    assert eng.equipped_blade is shard_spell
+    assert shard_spell.equipped_for_battle is True
+    assert shard_spell.selected_for_tribute is False  # Protected from Tribute automatically!
+
+    # Cannot mark equipped blade for Tribute, install it in Armory, or feed it while on anvil
+    assert not eng.toggle_tribute_at(2).ok
+    assert not eng.install_sword(2).ok
+    eng.start_blade(2)
+    assert eng.blade is shard_spell
+    assert not eng.toggle_tribute_active().ok
+    assert not eng.feed_relic_machine().ok
+
+    # Mirror Scroll clone does NOT duplicate equipped_for_battle
+    assert shard_spell.clone().equipped_for_battle is False
+
+    # Ending Day 30 auto-stores equipped anvil blade, tributes trib_a & trib_b, and fights with shard_spell
+    rep = eng.end_day()
+    assert rep.survived is True
+    assert eng.phase == RunPhase.DRAGON_AMBUSH
+    assert eng.equipped_blade is shard_spell
+    survived, chosen = eng.resolve_ambush()
+    assert survived is True
+    assert chosen is shard_spell
+    assert chosen.strikes == 50 and chosen.weapon_id == "shard"
+
+    # Entering endless clears combat equip state
+    eng.finish_boss_battle(True)
+    eng.enter_endless()
+    assert eng.equipped_blade is None
+
+    # Explicitly equipping a < Lv 20 sword uses THAT sword for ambush check
+    eng_weak = ForgeEngine(rng=_StubRng())
+    eng_weak.day = FINALE_DAY
+    weak_dagger = Blade(weapon_id="dagger", value=40, strikes=10)
+    strong_spare = Blade(weapon_id="longsword", value=500, strikes=30)
+    eng_weak.swords = [
+        Blade(weapon_id="runeblade", value=55000, strikes=40, selected_for_tribute=True),
+        weak_dagger,
+        strong_spare,
+    ]
+    assert eng_weak.equip_blade_at(1).ok
+    eng_weak.end_day()
+    ok_ambush, chosen_weak = eng_weak.resolve_ambush()
+    assert ok_ambush is False
+    assert chosen_weak is weak_dagger
+
+    # Unequipping falls back cleanly to strongest remaining sword
+    eng_fb = ForgeEngine(rng=_StubRng())
+    eng_fb.day = FINALE_DAY
+    eng_fb.swords = [
+        Blade(weapon_id="runeblade", value=55000, strikes=40, selected_for_tribute=True),
+        Blade(weapon_id="dagger", value=40, strikes=10),
+        Blade(weapon_id="longsword", value=500, strikes=30),
+    ]
+    assert eng_fb.equip_blade_at(1).ok
+    assert eng_fb.unequip_blade().ok
+    assert eng_fb.equipped_blade is None
+    eng_fb.end_day()
+    ok_fb, chosen_fb = eng_fb.resolve_ambush()
+    assert ok_fb is True
+    assert chosen_fb is not None and chosen_fb.strikes == 30
+
+
+def test_endless_mode_equip_persistence_and_dragon_confrontation():
+    eng = ForgeEngine(rng=_StubRng())
+    eng.day = FINALE_DAY
+    eng.finish_boss_battle(True)
+    assert eng.dragons_slain == 1
+    eng.enter_endless()
+    assert eng.can_equip_blade is True
+    assert eng.day == FINALE_DAY + 1
+
+    # Equip stays across Endless Mode advance_day()
+    apex = Blade(weapon_id="runeblade", value=2000, strikes=50)
+    eng.swords.append(apex)
+    assert eng.equip_blade_at(len(eng.swords) - 1).ok
+    eng.end_day()
+    eng.advance_day()
+    assert eng.day == FINALE_DAY + 2
+    assert eng.equipped_blade is apex
+
+    # Endless dragon tiers scale and daily bounty is awarded once per day
+    d1_name, d1_hp, d1_mult = eng.next_endless_dragon()
+    assert d1_name == "Ashen Wyrm" and d1_hp == 550 and d1_mult > 1.0
+    money_before = eng.money
+    rs_before = eng.relic_swords
+    win1 = eng.finish_endless_dragon_battle(True, d1_name)
+    assert win1.ok
+    assert eng.dragons_slain == 2
+    assert eng.money > money_before
+    assert eng.relic_swords == rs_before + 1
+
+    # Same-day second victory scales to Tier 2 without repeating daily bounty
+    d2_name, d2_hp, _ = eng.next_endless_dragon()
+    assert d2_name == "Cinder Sovereign" and d2_hp == 650
+    money_after_first = eng.money
+    win2 = eng.finish_endless_dragon_battle(True, d2_name)
+    assert win2.ok
+    assert eng.dragons_slain == 3
+    assert eng.money == money_after_first
+
+    # Defeat in Endless costs 1 life while lives remain, then triggers GAME_OVER at 0
+    eng.lives = 2
+    loss1 = eng.finish_endless_dragon_battle(False, "Abyssal Drake")
+    assert not loss1.ok
+    assert eng.lives == 1
+    assert eng.phase == RunPhase.PLAYING
+    loss2 = eng.finish_endless_dragon_battle(False, "Abyssal Drake")
+    assert not loss2.ok
+    assert eng.lives == 0
+    assert eng.phase == RunPhase.GAME_OVER

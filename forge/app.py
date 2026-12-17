@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 
-from forge.engine.combat import DragonBattle
+from forge.engine.combat import AMBUSH_MIN_STRIKES, DragonBattle
 from forge.engine.engine import FINALE_DAY, FINALE_QUOTA, ForgeEngine, RunPhase
 from forge.engine.items import StrikeOutcome
 from forge.engine.story import (
@@ -23,6 +23,7 @@ from forge.ui.screens import (
     build_day_summary_screen,
     build_encyclopedia_screen,
     build_end_screen,
+    build_equip_sword_screen,
     build_forge_screen,
     build_item_use_screen,
     build_relic_inspect_screen,
@@ -95,12 +96,18 @@ def _handle_tribute_select(console, engine: ForgeEngine) -> tuple[str, str]:
         start = page * per_page
         shown = owned[start : start + per_page]
         valid = [str(i) for i in range(1, len(shown) + 1)] + ["b"]
+        if engine.can_equip_blade:
+            valid.append("h")
         if total_pages > 1:
             valid.extend(["p", "x"])
-        prompt_str = f"Toggle [1-{len(shown)} / B]:" if shown else "Back [B]:"
+        h_part = "/H" if engine.can_equip_blade else ""
+        prompt_str = f"Toggle [1-{len(shown)}{h_part} / B]:" if shown else "Back [B]:"
         choice = prompt_choice(console, prompt_str, valid, default="b")
         if choice == "b":
             return last_msg, last_style
+        if choice == "h" and engine.can_equip_blade:
+            last_msg, last_style = _handle_equip_sword(console, engine)
+            continue
         if choice == "p" and total_pages > 1:
             page = (page - 1) % total_pages
             continue
@@ -111,6 +118,148 @@ def _handle_tribute_select(console, engine: ForgeEngine) -> tuple[str, str]:
         res = engine.toggle_tribute_at(start + int(choice) - 1)
         last_msg = res.message
         last_style = "bold yellow" if res.ok else "red"
+
+
+def _run_equip_screen(
+    console,
+    engine: ForgeEngine,
+    *,
+    pre_tribute: bool = False,
+    confront: bool = False,
+) -> tuple[bool, str, str]:
+    per_page = 8
+    page = 0
+    eq = engine.equipped_blade
+    if confront:
+        d_name, d_hp, _ = engine.next_endless_dragon()
+        if eq is not None:
+            notice = f"Ready to confront {d_name} ({d_hp} HP) with {eq.name}!"
+            notice_style = "bold bright_green"
+        else:
+            notice = f"Pick a sword [1-N] to equip or press [C] to confront {d_name}!"
+            notice_style = "bold yellow"
+    elif pre_tribute:
+        if eq is None:
+            notice = "No sword equipped! Pick [1-N] to equip before Tribute (or [E] anyway)."
+            notice_style = "bold yellow"
+        elif eq.strikes < AMBUSH_MIN_STRIKES:
+            notice = f"WARN: Equipped sword is Lv {eq.strikes} (< Lv {AMBUSH_MIN_STRIKES})!"
+            notice_style = "bold red"
+        else:
+            notice = f"Ready! Press [E] to pay Tribute with {eq.name} equipped, or swap [1-N]."
+            notice_style = "bold bright_green"
+    else:
+        notice = "Pick a sword [1-N] to equip for dragon combat."
+        notice_style = "bright_cyan"
+
+    while True:
+        owned = engine.all_owned_blades()
+        total_pages = max(1, (len(owned) + per_page - 1) // per_page)
+        page = max(0, min(page, total_pages - 1))
+        render_screen(
+            console,
+            build_equip_sword_screen(
+                engine,
+                pre_tribute=pre_tribute,
+                confront=confront,
+                page=page,
+                per_page=per_page,
+                notice=notice,
+                notice_style=notice_style,
+            ),
+        )
+        start = page * per_page
+        shown = owned[start : start + per_page]
+        valid = [str(i) for i in range(1, len(shown) + 1)] + ["b"]
+        if engine.equipped_blade is not None:
+            valid.append("0")
+        if total_pages > 1:
+            valid.extend(["p", "x"])
+        if pre_tribute:
+            valid.append("e")
+        if confront and (engine.equipped_blade is not None or engine.remaining_combat_swords()):
+            valid.append("c")
+
+        parts: list[str] = []
+        if shown:
+            parts.append(f"1-{len(shown)}")
+        if engine.equipped_blade is not None:
+            parts.append("0=Unequip")
+        if confront and "c" in valid:
+            parts.append("C=Fight Dragon")
+        if pre_tribute:
+            parts.append("E=Pay Tribute")
+        parts.append("B=Cancel" if (pre_tribute or confront) else "B=Back")
+        choice = prompt_choice(console, f"Equip [{', '.join(parts)}]:", valid, default="b")
+
+        if choice == "b":
+            return False, notice, notice_style
+        if choice == "e" and pre_tribute:
+            return True, notice, notice_style
+        if choice == "c" and confront:
+            return True, notice, notice_style
+        if choice == "p" and total_pages > 1:
+            page = (page - 1) % total_pages
+            continue
+        if choice == "x" and total_pages > 1:
+            page = (page + 1) % total_pages
+            continue
+        if choice == "0":
+            res = engine.unequip_blade()
+            notice = res.message
+            notice_style = "yellow" if res.ok else "red"
+            continue
+
+        res = engine.equip_blade_at(start + int(choice) - 1)
+        notice = res.message
+        if res.ok and pre_tribute and engine.tribute_today < engine.current_quota:
+            notice = f"{res.message} Tribute now SHORT!"
+            notice_style = "bold yellow"
+        else:
+            notice_style = "bold bright_cyan" if res.ok else "red"
+
+
+def _handle_equip_sword(console, engine: ForgeEngine) -> tuple[str, str]:
+    if not engine.can_equip_blade:
+        return f"Combat equip unlocks on Day {FINALE_DAY}.", "dim"
+    if not engine.all_owned_blades():
+        return "You have no swords in your list or anvil to equip.", "red"
+    _, msg, style = _run_equip_screen(console, engine, pre_tribute=False)
+    eq = engine.equipped_blade
+    if eq is not None:
+        return f"Equipped {eq.name} (Lv {eq.strikes}) for battle!", "bold bright_cyan"
+    return msg, style
+
+
+def _handle_pre_tribute_equip(console, engine: ForgeEngine) -> bool:
+    confirmed, _, _ = _run_equip_screen(console, engine, pre_tribute=True)
+    return confirmed
+
+
+def _handle_confront_dragon(console, engine: ForgeEngine) -> tuple[str, str]:
+    if not engine.endless:
+        return f"Endless dragon fights unlock after Day {FINALE_DAY} victory.", "dim"
+    if not engine.remaining_combat_swords():
+        return "You have no swords to confront a dragon!", "red"
+    confirmed, _, _ = _run_equip_screen(console, engine, confront=True)
+    if not confirmed:
+        return "Returned to Forge.", "dim"
+    blade = engine.combat_blade_for_finale()
+    if blade is None:
+        return "No sword available for combat!", "red"
+    d_name, d_hp, d_mult = engine.next_endless_dragon()
+    battle = DragonBattle(
+        blade,
+        lives=engine.lives,
+        money=engine.money,
+        rng=engine.rng,
+        dragon_name=d_name,
+        dragon_max_hp=d_hp,
+        damage_mult=d_mult,
+    )
+    _run_boss_battle(console, battle)
+    res = engine.finish_endless_dragon_battle(battle.player_won, d_name)
+    return res.message, ("bold bright_green" if res.ok else "bold red")
 
 
 def _handle_relic_machine(console, engine: ForgeEngine) -> tuple[str, str]:
@@ -467,7 +616,7 @@ def _play_run(
             if engine.is_finale_day:
                 render_screen(console, build_day30_merchant_warning_screen())
                 press_enter(console, "Press Enter to acknowledge the Merchant's warning...")
-                notice = f"DAY {FINALE_DAY}: Pay ${FINALE_QUOTA:,} Tribute AND keep a Lv 20+ sword!"
+                notice = f"DAY {FINALE_DAY}: Pay ${FINALE_QUOTA:,} Tribute [T] & Equip [H] a Lv 20+ sword!"
                 notice_style = "bold bright_red"
             elif engine.soul_merchant_here:
                 notice = f"Day {engine.day}: Soul Merchant open all day! Press [W] anytime."
@@ -527,7 +676,7 @@ def _play_run(
                 if cmd == "e":
                     engine.enter_endless()
                     encyclopedia.record_forms(engine.seen_forms)
-                    notice = "Entered ENDLESS MODE! Good luck!"
+                    notice = "ENDLESS MODE! [H] Equip & [C] Confront Rival Wyrms anytime!"
                     notice_style = "bold bright_red"
                     continue
             else:
@@ -537,11 +686,24 @@ def _play_run(
 
         # RunPhase.PLAYING
         render_screen(console, build_forge_screen(engine, notice=notice, notice_style=notice_style))
-        cmd = prompt_choice(
-            console,
-            "Action [N/S/K/T/R/A/D/M/W/U/V/I/E/Q]:",
-            ["n", "s", "k", "t", "r", "a", "d", "m", "w", "u", "v", "i", "e", "q"],
-        )
+        if engine.endless:
+            cmd = prompt_choice(
+                console,
+                "Action [N/S/K/T/H/C/R/A/D/M/W/U/V/I/E/Q]:",
+                ["n", "s", "k", "t", "h", "c", "r", "a", "d", "m", "w", "u", "v", "i", "e", "q"],
+            )
+        elif engine.is_finale_day:
+            cmd = prompt_choice(
+                console,
+                "Action [N/S/K/T/H/R/A/D/M/W/U/V/I/E/Q]:",
+                ["n", "s", "k", "t", "h", "r", "a", "d", "m", "w", "u", "v", "i", "e", "q"],
+            )
+        else:
+            cmd = prompt_choice(
+                console,
+                "Action [N/S/K/T/R/A/D/M/W/U/V/I/E/Q]:",
+                ["n", "s", "k", "t", "r", "a", "d", "m", "w", "u", "v", "i", "e", "q"],
+            )
 
         if cmd == "q":
             action = _handle_save_and_quit(console, engine, saves, slot_id)
@@ -578,6 +740,10 @@ def _play_run(
                 notice_style = "bright_green" if res.ok else "red"
         elif cmd == "t":
             notice, notice_style = _handle_tribute_select(console, engine)
+        elif cmd == "h" and engine.can_equip_blade:
+            notice, notice_style = _handle_equip_sword(console, engine)
+        elif cmd == "c" and engine.endless:
+            notice, notice_style = _handle_confront_dragon(console, engine)
         elif cmd == "r":
             res = engine.feed_relic_machine()
             notice = res.message
@@ -603,6 +769,10 @@ def _play_run(
         elif cmd == "i":
             notice, notice_style = _handle_inspect_relics(console, engine)
         elif cmd == "e":
+            if engine.is_finale_day and not _handle_pre_tribute_equip(console, engine):
+                notice = "Returned to Forge before Tribute."
+                notice_style = "dim"
+                continue
             engine.end_day()
 
 

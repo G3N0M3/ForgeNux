@@ -32,6 +32,7 @@ from forge.ui.screens import (
     build_day_summary_screen,
     build_encyclopedia_screen,
     build_end_screen,
+    build_equip_sword_screen,
     build_forge_screen,
     build_history_screen,
     build_item_use_screen,
@@ -339,6 +340,36 @@ def test_secondary_screens_viewports(tmp_path):
     ]
     _assert_fits_viewport(build_armory_screen(eng, "Armory 3/3"), "Armory full")
     _assert_fits_viewport(build_day30_merchant_warning_screen(), "Day 30 Merchant Warning")
+
+    # Day 30 Forge (unequipped + equipped + full Armory) and Equip Sword screens
+    eng_d30 = ForgeEngine(rng=random.Random(30))
+    eng_d30.day = FINALE_DAY
+    for r in RELICS[:8]:
+        eng_d30.add_relic_by_id(r.id)
+    eng_d30.installed_swords = [
+        Blade(weapon_id="dagger", value=60, strikes=10),
+        Blade(weapon_id="longsword", value=90, strikes=10),
+        Blade(weapon_id="nail", value=120, strikes=20),
+    ]
+    eng_d30.swords = [
+        Blade(weapon_id="runeblade", value=55000, strikes=40, selected_for_tribute=True),
+        Blade(weapon_id="shard", value=900, strikes=50, selected_for_tribute=False),
+    ]
+    eng_d30.start_blade(1)
+    forge_d30_un = build_forge_screen(eng_d30)
+    _assert_fits_viewport(forge_d30_un, "Forge Day 30 unequipped")
+    assert "[H] Equip" in "\n".join(measure_renderables(forge_d30_un, width=VIEWPORT_WIDTH)[2])
+    assert eng_d30.equip_blade_at(0).ok
+    forge_d30_eq = build_forge_screen(eng_d30)
+    _assert_fits_viewport(forge_d30_eq, "Forge Day 30 equipped + full armory")
+    assert "[EQUIPPED]" in "\n".join(measure_renderables(forge_d30_eq, width=VIEWPORT_WIDTH)[2])
+    _assert_fits_viewport(build_tribute_screen(eng_d30), "Tribute Day 30 with EQP")
+    _assert_fits_viewport(build_equip_sword_screen(eng_d30, pre_tribute=False), "Equip sword screen")
+    _assert_fits_viewport(build_equip_sword_screen(eng_d30, pre_tribute=True), "Pre-tribute equip screen")
+    _assert_fits_viewport(
+        build_equip_sword_screen(ForgeEngine(rng=random.Random(31)), pre_tribute=True),
+        "Pre-tribute equip empty",
+    )
     _assert_fits_viewport(
         build_story_screen(DRAGON_BETRAYAL_BEAT, "Day 30 -- Betrayal!", "[Enter] Brace!"),
         "Dragon Betrayal beat",
@@ -352,6 +383,51 @@ def test_secondary_screens_viewports(tmp_path):
     _assert_fits_viewport(build_boss_battle_screen(battle), "Boss battle start")
     battle.player_spell()
     _assert_fits_viewport(build_boss_battle_screen(battle, "Wyrmbane Nova!"), "Boss battle after spell")
+
+    # Every weapon's Form 6/6 Spell description must appear unclipped both when READY and during Cooldown
+    for bp in WEAPONS:
+        w_blade = Blade(weapon_id=bp.id, value=35000, strikes=50)
+        b_test = DragonBattle(w_blade, lives=3, money=1000, rng=random.Random(4))
+        ready_screen = build_boss_battle_screen(b_test)
+        _assert_fits_viewport(ready_screen, f"Battle ready spell {bp.id}")
+        ready_text = "\n".join(measure_renderables(ready_screen, width=VIEWPORT_WIDTH)[2])
+        assert bp.spell_desc in ready_text
+
+        b_test.spell_cd = max(1, bp.spell_cooldown)
+        cd_screen = build_boss_battle_screen(b_test)
+        _assert_fits_viewport(cd_screen, f"Battle cooldown spell {bp.id}")
+        cd_text = "\n".join(measure_renderables(cd_screen, width=VIEWPORT_WIDTH)[2])
+        assert f"Cooldown: {b_test.spell_cd}" in cd_text
+        assert bp.spell_desc in cd_text
+
+    # Endless Mode Forge & Confront screens fit viewport cleanly
+    eng_end = ForgeEngine(rng=random.Random(32))
+    eng_end.day = FINALE_DAY
+    eng_end.enter_endless()
+    for r in RELICS[:8]:
+        eng_end.add_relic_by_id(r.id)
+    eng_end.installed_swords = [
+        Blade(weapon_id="dagger", value=60, strikes=10),
+        Blade(weapon_id="longsword", value=90, strikes=10),
+        Blade(weapon_id="nail", value=120, strikes=20),
+    ]
+    eng_end.swords = [Blade(weapon_id="shard", value=1200, strikes=50)]
+    forge_end_un = build_forge_screen(eng_end)
+    _assert_fits_viewport(forge_end_un, "Forge Endless unequipped")
+    assert "[C] Dragon" in "\n".join(measure_renderables(forge_end_un, width=VIEWPORT_WIDTH)[2])
+    assert eng_end.equip_blade_at(0).ok
+    _assert_fits_viewport(build_forge_screen(eng_end), "Forge Endless equipped + full armory")
+    _assert_fits_viewport(build_equip_sword_screen(eng_end, confront=True), "Confront Dragon screen")
+    end_battle = DragonBattle(
+        eng_end.equipped_blade,
+        lives=3,
+        money=1000,
+        rng=random.Random(5),
+        dragon_name="Ashen Wyrm",
+        dragon_max_hp=550,
+        damage_mult=1.1,
+    )
+    _assert_fits_viewport(build_boss_battle_screen(end_battle), "Endless dragon battle")
 
     dex = EncyclopediaManager(tmp_path / "dex.json")
     _assert_fits_viewport(build_encyclopedia_screen(dex, 0, 0), "Encyclopedia empty")

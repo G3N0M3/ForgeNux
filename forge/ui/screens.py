@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import textwrap
 from collections.abc import Sequence
 
 from rich import box
@@ -12,7 +13,7 @@ from rich.table import Table
 from rich.text import Text
 
 from forge import __version__
-from forge.engine.combat import DragonBattle
+from forge.engine.combat import AMBUSH_MIN_STRIKES, DragonBattle, compute_combat_stats
 from forge.engine.engine import (
     FINALE_DAY,
     FINALE_QUOTA,
@@ -502,6 +503,8 @@ def build_forge_screen(
         val_line.append(f"Value: ${blade.value:,}", style=_style("workspace", "bold bright_green"))
         if blade.selected_for_tribute:
             val_line.append("  [TRIBUTE]", style=_style("workspace", "bold yellow"))
+        if blade.equipped_for_battle:
+            val_line.append("  [EQUIPPED]", style=_style("workspace", "bold bright_cyan"))
         if blade.blessed_tribute:
             val_line.append("  [BLESSED]", style=_style("workspace", "bold bright_yellow"))
         info.add_row(val_line)
@@ -708,6 +711,48 @@ def build_forge_screen(
         )
         loadout.add_row(arm_lines[0])
 
+    if engine.can_equip_blade:
+        eq = engine.equipped_blade
+        eq_line = Text()
+        eq_line.append("EQUIPPED [H]: ", style=_style("workspace", "bold bright_cyan"))
+        if eq is not None:
+            eq_stats = compute_combat_stats(eq)
+            spell_tag = " [APEX]" if eq_stats.has_spell else ""
+            warn_tag = (
+                f" (<Lv{AMBUSH_MIN_STRIKES}!)"
+                if (engine.is_finale_day and eq.strikes < AMBUSH_MIN_STRIKES)
+                else ""
+            )
+            eq_style = (
+                "bold yellow"
+                if (engine.is_finale_day and eq.strikes < AMBUSH_MIN_STRIKES)
+                else "bold bright_green"
+            )
+            extra = (
+                f" | [C] {engine.next_endless_dragon()[0]}"
+                if engine.endless
+                else ""
+            )
+            eq_line.append(
+                _clip(
+                    f"{eq.name} (Lv {eq.strikes}, {eq_stats.atk}/{eq_stats.blk}{spell_tag}){warn_tag}{extra}",
+                    57,
+                ),
+                style=_style("workspace", eq_style),
+            )
+        elif engine.endless:
+            d_name, d_hp, _ = engine.next_endless_dragon()
+            eq_line.append(
+                _clip(f"(none - [H] Equip, [C] Fight {d_name} {d_hp}HP)", 57),
+                style=_style("workspace", "bold yellow"),
+            )
+        else:
+            eq_line.append(
+                f"(none - press [H] to equip a Lv {AMBUSH_MIN_STRIKES}+ sword before Tribute!)",
+                style=_style("workspace", "bold red"),
+            )
+        loadout.add_row(eq_line)
+
     logs = engine.log[-2:]
     for i in range(2):
         log_line = Text()
@@ -731,23 +776,60 @@ def build_forge_screen(
         _clip(notice or "Choose your next forging action.", 71),
         style=_style("controls", notice_style),
     )
-    controls_top = Text(
-        "[N] Swords [S] Strike [K] Store [T] Trib [R] Feed [A] Armory [D] Dex",
-        style=_style("controls", "bold white"),
-    )
-    if _is_dim("controls"):
-        controls_bot: Text = Text(
-            "[M] Relics [I] Owned [U] Item [V] Slots [W] Soul [E] End [Q] Save",
-            style="bright_black",
+    if engine.endless:
+        controls_top = Text(
+            "[N] Sword [S] Strike [K] Store [T] Trib [H] Equip [C] Dragon [A] Armory",
+            style=_style("controls", "bold white"),
         )
+        if _is_dim("controls"):
+            controls_bot: Text = Text(
+                "[R]Feed [M]Relic [I]Own [U]Item [V]Slot [W]Soul [D]Dex [E]End [Q]Save",
+                style="bright_black",
+            )
+        else:
+            controls_bot = Text()
+            controls_bot.append("[R]Feed [M]Relic [I]Own [U]Item [V]Slot ", style="dim white")
+            controls_bot.append(
+                "[W]Soul!" if engine.soul_merchant_here else "[W]Soul",
+                style="bold bright_cyan" if engine.soul_merchant_here else "dim white",
+            )
+            controls_bot.append(" [D]Dex [E]End [Q]Save", style="dim white")
+    elif engine.is_finale_day:
+        controls_top = Text(
+            "[N] Sword [S] Strike [K] Store [T] Trib [H] Equip [R] Feed [A] Armory",
+            style=_style("controls", "bold white"),
+        )
+        if _is_dim("controls"):
+            controls_bot: Text = Text(
+                "[M] Relic [I] Own [U] Item [V] Slot [W] Soul [D] Dex [E] End [Q] Save",
+                style="bright_black",
+            )
+        else:
+            controls_bot = Text()
+            controls_bot.append("[M] Relic [I] Own [U] Item [V] Slot ", style="dim white")
+            controls_bot.append(
+                "[W] Soul!" if engine.soul_merchant_here else "[W] Soul",
+                style="bold bright_cyan" if engine.soul_merchant_here else "dim white",
+            )
+            controls_bot.append(" [D] Dex [E] End [Q] Save", style="dim white")
     else:
-        controls_bot = Text()
-        controls_bot.append("[M] Relics [I] Owned [U] Item [V] Slots ", style="dim white")
-        controls_bot.append(
-            "[W] Soul!" if engine.soul_merchant_here else "[W] Soul",
-            style="bold bright_cyan" if engine.soul_merchant_here else "dim white",
+        controls_top = Text(
+            "[N] Swords [S] Strike [K] Store [T] Trib [R] Feed [A] Armory [D] Dex",
+            style=_style("controls", "bold white"),
         )
-        controls_bot.append(" [E] End [Q] Save", style="dim white")
+        if _is_dim("controls"):
+            controls_bot = Text(
+                "[M] Relics [I] Owned [U] Item [V] Slots [W] Soul [E] End [Q] Save",
+                style="bright_black",
+            )
+        else:
+            controls_bot = Text()
+            controls_bot.append("[M] Relics [I] Owned [U] Item [V] Slots ", style="dim white")
+            controls_bot.append(
+                "[W] Soul!" if engine.soul_merchant_here else "[W] Soul",
+                style="bold bright_cyan" if engine.soul_merchant_here else "dim white",
+            )
+            controls_bot.append(" [E] End [Q] Save", style="dim white")
     footer_grid = Table.grid(expand=True)
     footer_grid.add_column(no_wrap=True)
     footer_grid.add_row(status_text)
@@ -860,7 +942,12 @@ def build_weapon_select_screen(
                 if blade.in_frenzy
                 else f"Hits {blade.frenzy_hits}/{engine.frenzy_threshold}"
             )
-            trib_tag = "[bold yellow][TRIB][/bold yellow]" if blade.selected_for_tribute else "[dim]-[/dim]"
+            if blade.equipped_for_battle:
+                trib_tag = "[bold bright_cyan][EQP][/bold bright_cyan]"
+            elif blade.selected_for_tribute:
+                trib_tag = "[bold yellow][TRIB][/bold yellow]"
+            else:
+                trib_tag = "[dim]-[/dim]"
             table.add_row(
                 f"[bold cyan][{idx}][/bold cyan]",
                 f"[{blade.grade.style}]{_clip(blade.name, 22)}[/{blade.grade.style}]",
@@ -922,7 +1009,12 @@ def build_tribute_screen(
         table.add_row("-", "-", "[dim]No swords owned[/dim]", "-", "-")
     else:
         for idx, blade in enumerate(blade_slice, start=1):
-            sel_mark = "[bold bright_green][X][/bold bright_green]" if blade.selected_for_tribute else "[dim][ ][/dim]"
+            if blade.equipped_for_battle:
+                sel_mark = "[bold bright_cyan][EQP][/bold bright_cyan]"
+            elif blade.selected_for_tribute:
+                sel_mark = "[bold bright_green][X][/bold bright_green]"
+            else:
+                sel_mark = "[dim][ ][/dim]"
             tag = " (Anvil)" if blade is engine.blade else ""
             name_str = _clip(f"{blade.name}{tag}", 27)
             trib_val = engine.preview_tribute_value(blade)
@@ -940,8 +1032,9 @@ def build_tribute_screen(
         style=demand_style,
     )
     if blade_slice:
-        page_hint = "  [P] Prev  [X] Next" if total_pages > 1 else ""
-        hint_msg = f"Toggle [1-{len(blade_slice)}]{page_hint}  [B] Back to Forge"
+        equip_hint = "  [H] Equip" if engine.can_equip_blade else ""
+        page_hint = "  [P] Prev [X] Next" if total_pages > 1 else ""
+        hint_msg = f"Toggle [1-{len(blade_slice)}]{equip_hint}{page_hint}  [B] Back"
     else:
         hint_msg = "Press [B] Back to Forge."
 
@@ -950,6 +1043,120 @@ def build_tribute_screen(
         table,
         Align.center(summary),
         Align.center(Text(hint_msg, style="cyan")),
+    ]
+
+
+def build_equip_sword_screen(
+    engine: ForgeEngine,
+    pre_tribute: bool = False,
+    confront: bool = False,
+    page: int = 0,
+    per_page: int = 8,
+    notice: str = "",
+    notice_style: str = "white",
+) -> list[RenderableType]:
+    """Build the Day 30 / Endless combat-sword equip screen (<= 75x33)."""
+    owned = engine.all_owned_blades()
+    total = len(owned)
+    total_pages = max(1, (total + per_page - 1) // per_page)
+    safe_page = max(0, min(page, total_pages - 1))
+    start = safe_page * per_page
+    blade_slice = owned[start : start + per_page]
+
+    quota = engine.current_quota
+    met = engine.tribute_today >= quota
+    eq = engine.equipped_blade
+    pg_tag = f" | Pg {safe_page + 1}/{total_pages}" if total_pages > 1 else ""
+    if confront:
+        d_name, d_hp, _ = engine.next_endless_dragon()
+        title = f"Confront {d_name}"
+        right_badge = f"Dragon HP {d_hp}{pg_tag}"
+    elif engine.endless:
+        d_name, d_hp, _ = engine.next_endless_dragon()
+        title = "Equip Combat Sword"
+        right_badge = f"Next: {d_name} ({d_hp}HP){pg_tag}"
+    else:
+        title = "Equip Sword Before Tribute" if pre_tribute else "Equip Combat Sword"
+        right_badge = f"Min Lv {AMBUSH_MIN_STRIKES}{pg_tag}"
+    header = _header_panel(right_badge, title)
+
+    table = Table(box=box.ROUNDED, width=VIEWPORT_WIDTH, padding=(0, 1))
+    table.add_column("#", width=4, justify="center", no_wrap=True)
+    table.add_column("State", width=6, justify="center", no_wrap=True)
+    table.add_column("Sword", width=23, no_wrap=True)
+    table.add_column("Lv", width=4, justify="right", no_wrap=True)
+    table.add_column("ATK/BLK", width=9, justify="right", no_wrap=True)
+    table.add_column("Spell", width=7, justify="center", no_wrap=True)
+
+    if not blade_slice:
+        table.add_row("-", "-", "[dim]No swords owned[/dim]", "-", "-", "-")
+    else:
+        for idx, blade in enumerate(blade_slice, start=1):
+            if blade.equipped_for_battle:
+                state_mark = "[bold bright_cyan][EQP][/bold bright_cyan]"
+            elif blade.selected_for_tribute:
+                state_mark = "[bold yellow][TRIB][/bold yellow]"
+            else:
+                state_mark = "[dim]-[/dim]"
+            tag = " (Anvil)" if blade is engine.blade else ""
+            name_str = _clip(f"{blade.name}{tag}", 23)
+            lv_style = "bright_green" if blade.strikes >= AMBUSH_MIN_STRIKES else "dim white"
+            cstats = compute_combat_stats(blade)
+            spell_str = "[bold bright_magenta]APEX![/bold bright_magenta]" if cstats.has_spell else "[dim]-[/dim]"
+            table.add_row(
+                f"[bold cyan][{idx}][/bold cyan]",
+                state_mark,
+                f"[{blade.grade.style}]{name_str}[/{blade.grade.style}]",
+                f"[{lv_style}]{blade.strikes}[/{lv_style}]",
+                f"{cstats.atk}/{cstats.blk}",
+                spell_str,
+            )
+
+    if eq is not None:
+        eq_stats = compute_combat_stats(eq)
+        eq_str = f"Equipped: {eq.name} Lv {eq.strikes} ({eq_stats.atk}/{eq_stats.blk})"
+    else:
+        eq_str = "Equipped: NONE (uses strongest spare if any)"
+    trib_tag = "MET!" if met else "SHORT"
+    status_line = Text(
+        _clip(f"{eq_str}  |  Trib: ${engine.tribute_today:,}/${quota:,} ({trib_tag})", 73),
+        style="bold bright_green"
+        if (eq is not None and (engine.endless or (eq.strikes >= AMBUSH_MIN_STRIKES and met)))
+        else "bold yellow",
+    )
+
+    if confront:
+        default_notice = "Equip/confirm your blade, then press [C] to battle!"
+    elif pre_tribute:
+        default_notice = "Confirm your equipped sword before paying Tribute."
+    else:
+        default_notice = "Equipping protects a sword from Tribute for dragon battle."
+    notice_line = Text(_clip(notice or default_notice, 73), style=notice_style)
+
+    parts: list[str] = []
+    if blade_slice:
+        parts.append(f"[1-{len(blade_slice)}] Equip")
+    if eq is not None:
+        parts.append("[0] Unequip")
+    if total_pages > 1:
+        parts.append("[P]/[X] Pg")
+    if confront:
+        if eq is not None or engine.remaining_combat_swords():
+            parts.append("[C] Fight Dragon")
+        parts.append("[B] Cancel")
+    elif pre_tribute:
+        parts.append("[E] Pay Tribute")
+        parts.append("[B] Cancel")
+    else:
+        parts.append("[B] Back")
+    hint_msg = "  ".join(parts)
+
+    return [
+        header,
+        table,
+        Align.center(status_line),
+        Align.center(notice_line),
+        Align.center(Text(hint_msg, style="bold cyan")),
     ]
 
 
@@ -1533,7 +1740,7 @@ def build_day30_merchant_warning_screen() -> list[RenderableType]:
     for line in beat.lines:
         body_grid.add_row(Text(line, style="bold white"))
     body_grid.add_row(Text(" "))
-    body_grid.add_row(Text("RULE: Pay $50,000 Tribute [T], AND hold back a Lv 20+ sword!", style="bold bright_cyan"))
+    body_grid.add_row(Text("RULE: Pay $50,000 Tribute [T], AND Equip [H] a Lv 20+ sword!", style="bold bright_cyan"))
 
     story_panel = Panel(
         body_grid,
@@ -1551,8 +1758,13 @@ def build_boss_battle_screen(
     notice: str = "",
     notice_style: str = "white",
 ) -> list[RenderableType]:
-    """Build the Day 30 Attack / Block / Spell boss fight screen (<= 75x33)."""
-    header = _header_panel(f"Turn {battle.turn}", "Final Battle: Ignis-Vael")
+    """Build the Attack / Block / Spell boss fight screen (<= 75x33)."""
+    subtitle = (
+        "Final Battle: Ignis-Vael"
+        if battle.dragon_name == "Ignis-Vael"
+        else f"Endless Battle: {battle.dragon_name}"
+    )
+    header = _header_panel(f"Turn {battle.turn}", subtitle)
 
     dragon_grid = Table.grid(expand=True)
     dragon_grid.add_column(no_wrap=True)
@@ -1560,7 +1772,7 @@ def build_boss_battle_screen(
     d_bar = progress_bar(battle.dragon_hp, battle.dragon_max_hp, width=22)
     dragon_grid.add_row(
         Text.assemble(
-            ("IGNIS-VAEL HP: ", "bold red"),
+            (f"{battle.dragon_name.upper()} HP: ", "bold red"),
             (d_bar, "bright_red"),
             (f"  {battle.dragon_hp}/{battle.dragon_max_hp}", "bold white"),
         )
@@ -1598,18 +1810,26 @@ def build_boss_battle_screen(
         )
     )
     if not stats.has_spell:
-        spell_line = Text("Spell [S]: Locked (Requires Form 6/6, Lv 50+ sword)", style="dim")
-    elif battle.spell_cd > 0:
-        spell_line = Text(
-            f"Spell [S]: {stats.spell_name} -- Cooldown {battle.spell_cd} turn(s)",
-            style="yellow",
+        player_grid.add_row(
+            Text("Spell [S]: Locked (Requires Form 6/6, Lv 50+ sword)", style="dim")
         )
     else:
-        spell_line = Text(
-            _clip(f"Spell [S] READY: {stats.spell_name} -- {stats.spell_desc}", 71),
-            style="bold bright_magenta",
-        )
-    player_grid.add_row(spell_line)
+        if battle.spell_cd > 0:
+            spell_head = Text(
+                f"Spell [S]: {stats.spell_name}  (Cooldown: {battle.spell_cd} turn(s))",
+                style="yellow",
+            )
+        else:
+            spell_head = Text(
+                f"Spell [S]: {stats.spell_name}  --  READY! (CD {stats.spell_cooldown}t)",
+                style="bold bright_magenta",
+            )
+        player_grid.add_row(spell_head)
+        wrapped_desc = textwrap.wrap(stats.spell_desc, width=61) or [stats.spell_desc]
+        for line_idx, chunk in enumerate(wrapped_desc):
+            prefix = "  Effect: " if line_idx == 0 else "          "
+            desc_style = "white" if battle.spell_cd > 0 else "bright_cyan"
+            player_grid.add_row(Text(f"{prefix}{chunk}", style=desc_style))
     player_panel = Panel(
         player_grid,
         box=box.ROUNDED,

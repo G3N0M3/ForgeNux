@@ -67,8 +67,22 @@ class CombatTurnResult:
     player_won: bool = False
 
 
+def endless_dragon_profile(dragons_slain: int) -> tuple[str, int, float]:
+    """Return (name, max_hp, damage_mult) for an Endless Mode Rival Wyrm confrontation."""
+    tier = max(1, dragons_slain)
+    names = {
+        1: "Ashen Wyrm",
+        2: "Cinder Sovereign",
+        3: "Abyssal Drake",
+    }
+    name = names.get(tier, f"Elder Wyrm Mk.{tier}")
+    max_hp = DRAGON_MAX_HP + 100 * tier
+    dmg_mult = 1.0 + 0.10 * tier
+    return name, max_hp, dmg_mult
+
+
 class DragonBattle:
-    """Deterministic turn-based Attack / Block / Spell battle against Ignis-Vael."""
+    """Deterministic turn-based Attack / Block / Spell battle against Ignis-Vael or a Rival Wyrm."""
 
     def __init__(
         self,
@@ -76,16 +90,21 @@ class DragonBattle:
         lives: int,
         money: int,
         rng: random.Random | None = None,
+        dragon_name: str = "Ignis-Vael",
+        dragon_max_hp: int = DRAGON_MAX_HP,
+        damage_mult: float = 1.0,
     ) -> None:
         self.rng = rng or random.Random()
         self.blade = blade
         self.stats = compute_combat_stats(blade)
         self.money = max(0, money)
+        self.dragon_name = dragon_name
+        self.base_damage_mult = max(0.5, damage_mult)
 
         self.player_max_hp = 100 + max(1, lives) * 20
         self.player_hp = self.player_max_hp
-        self.dragon_max_hp = DRAGON_MAX_HP
-        self.dragon_hp = DRAGON_MAX_HP
+        self.dragon_max_hp = max(100, dragon_max_hp)
+        self.dragon_hp = self.dragon_max_hp
 
         self.turn = 1
         self.spell_cd = 0
@@ -94,7 +113,7 @@ class DragonBattle:
 
         self.next_intent, self.next_intent_dmg = self._roll_intent()
         self.log: list[str] = [
-            f"Ignis-Vael towers above! Wielding {blade.name} (ATK:{self.stats.atk} BLK:{self.stats.blk})."
+            f"{self.dragon_name} towers above! Wielding {blade.name} (ATK:{self.stats.atk} BLK:{self.stats.blk})."
         ]
         self.over = False
         self.player_won = False
@@ -106,12 +125,12 @@ class DragonBattle:
 
     def _roll_intent(self) -> tuple[DragonIntent, int]:
         if self.turn % 3 == 0:
-            dmg = self.rng.randint(52, 62)
+            dmg = int(round(self.rng.randint(52, 62) * self.base_damage_mult))
             return DragonIntent.CINDER_BREATH, dmg
         if self.rng.random() < 0.45:
-            dmg = self.rng.randint(34, 42)
+            dmg = int(round(self.rng.randint(34, 42) * self.base_damage_mult))
             return DragonIntent.TAIL_SMASH, dmg
-        dmg = self.rng.randint(22, 28)
+        dmg = int(round(self.rng.randint(22, 28) * self.base_damage_mult))
         return DragonIntent.CLAW_SWIPE, dmg
 
     def _heal_player(self, amount: int) -> int:
@@ -141,7 +160,7 @@ class DragonBattle:
         if self.dragon_hp <= 0:
             self.over = True
             self.player_won = True
-            msg = f"{lead_msg} Ignis-Vael falls!"
+            msg = f"{lead_msg} {self.dragon_name} falls!"
             self._add_log(msg)
             return CombatTurnResult(
                 ok=True,
@@ -156,7 +175,7 @@ class DragonBattle:
         if self.dragon_stunned:
             self.dragon_stunned = False
             self.dragon_dmg_mult = 1.0
-            turn_note = "Ignis-Vael is STUNNED and misses its turn!"
+            turn_note = f"{self.dragon_name} is STUNNED and misses its turn!"
         else:
             raw = max(1, int(round(self.next_intent_dmg * self.dragon_dmg_mult)))
             self.dragon_dmg_mult = 1.0
@@ -177,7 +196,7 @@ class DragonBattle:
                 turn_note = f"Blocked {intent_name} ({raw} -> {taken} dmg)!"
             else:
                 taken = raw
-                turn_note = f"Ignis-Vael uses {intent_name} for {taken} dmg!"
+                turn_note = f"{self.dragon_name} uses {intent_name} for {taken} dmg!"
 
             if reflected > 0:
                 turn_note += f" (Reflected {reflected}!)"
@@ -188,7 +207,7 @@ class DragonBattle:
         if self.dragon_hp <= 0:
             self.over = True
             self.player_won = True
-            msg = f"{lead_msg} {turn_note} Ignis-Vael collapses!"
+            msg = f"{lead_msg} {turn_note} {self.dragon_name} collapses!"
             self._add_log(msg)
             return CombatTurnResult(
                 ok=True,
@@ -277,7 +296,7 @@ class DragonBattle:
         if wid == "dagger":
             dmg = int(round(atk * 1.8))
             self.dragon_dmg_mult = min(self.dragon_dmg_mult, 0.50)
-            lead = f"Phantom Sever deals {dmg} dmg & Blinds Ignis-Vael!"
+            lead = f"Phantom Sever deals {dmg} dmg & Blinds {self.dragon_name}!"
         elif wid == "longsword":
             dmg = int(round(atk * 1.4))
             healed = self._heal_player(int(round(self.player_max_hp * 0.25)))
@@ -306,7 +325,7 @@ class DragonBattle:
         elif wid == "runeblade":
             dmg = int(round(atk * 2.1))
             self.dragon_stunned = True
-            lead = f"Wyrmbane Nova deals {dmg} dmg & Stuns Ignis-Vael!"
+            lead = f"Wyrmbane Nova deals {dmg} dmg & Stuns {self.dragon_name}!"
         else:
             dmg = int(round(atk * 1.5))
             lead = f"Arcane Strike deals {dmg} dmg!"

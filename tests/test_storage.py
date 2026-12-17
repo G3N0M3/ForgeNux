@@ -8,7 +8,12 @@ import random
 
 from rich.console import Console
 
-from forge.app import _handle_load_slot
+from forge.app import (
+    _handle_confront_dragon,
+    _handle_equip_sword,
+    _handle_load_slot,
+    _handle_pre_tribute_equip,
+)
 from forge.engine.engine import Blade, ForgeEngine
 from forge.engine.items import SOUL_ITEM_BY_ID, StrikeOutcome
 from forge.storage import (
@@ -272,3 +277,88 @@ def test_load_slot_delete_requires_confirmation(tmp_path, monkeypatch):
     assert any("Confirm delete Slot 1?" in p for p in prompts_confirm)
     assert "Deleted Slot 1." in output_confirm
     assert saves.load_engine(1) is None
+
+
+def test_day_30_equipped_blade_save_roundtrip_and_pre_tribute_flow(tmp_path, monkeypatch):
+    saves = SaveSlotManager(tmp_path / "saves.json")
+    eng = ForgeEngine(rng=random.Random(9))
+    eng.day = 30
+    eng.swords = [
+        Blade(weapon_id="runeblade", value=55000, strikes=40, selected_for_tribute=True),
+        Blade(weapon_id="shard", value=700, strikes=50, selected_for_tribute=False),
+    ]
+    assert eng.equip_blade_at(1).ok
+    saves.save_slot(1, eng)
+
+    restored = saves.load_engine(1, rng=random.Random(9))
+    assert restored is not None
+    assert restored.equipped_blade is not None
+    assert restored.equipped_blade.weapon_id == "shard"
+    assert restored.equipped_blade.strikes == 50
+
+    # Test interactive pre-tribute equip flow: cancel vs equip & confirm
+    eng_ui = ForgeEngine(rng=random.Random(10))
+    eng_ui.day = 30
+    eng_ui.swords = [
+        Blade(weapon_id="runeblade", value=55000, strikes=40, selected_for_tribute=True),
+        Blade(weapon_id="longsword", value=400, strikes=25, selected_for_tribute=True),
+    ]
+
+    def _run_pre_tribute(answers: list[str]) -> bool:
+        out = io.StringIO()
+        con = Console(file=out, width=75, height=35, force_terminal=False, color_system=None)
+        it = iter(answers)
+        monkeypatch.setattr(con, "input", lambda prompt="": next(it))
+        return _handle_pre_tribute_equip(con, eng_ui)
+
+    # Cancelling via [B] returns False and leaves day active
+    assert _run_pre_tribute(["b"]) is False
+    assert eng_ui.equipped_blade is None
+
+    # Equipping via [H] screen then confirming via pre-tribute [2, e] protects longsword and confirms
+    out_h = io.StringIO()
+    con_h = Console(file=out_h, width=75, height=35, force_terminal=False, color_system=None)
+    it_h = iter(["2", "0", "b"])
+    monkeypatch.setattr(con_h, "input", lambda prompt="": next(it_h))
+    msg_h, _ = _handle_equip_sword(con_h, eng_ui)
+    assert "Unequipped" in msg_h
+
+    assert _run_pre_tribute(["2", "e"]) is True
+    assert eng_ui.equipped_blade is eng_ui.swords[1]
+    assert eng_ui.swords[1].selected_for_tribute is False
+
+
+def test_endless_confront_dragon_flow_and_persistence(tmp_path, monkeypatch):
+    saves = SaveSlotManager(tmp_path / "saves.json")
+    eng = ForgeEngine(rng=random.Random(15))
+    eng.day = 30
+    eng.finish_boss_battle(True)
+    eng.enter_endless()
+    eng.swords = [Blade(weapon_id="greatsword", value=5000, strikes=80)]
+    assert eng.equip_blade_at(0).ok
+
+    # Cancel confront via 'b'
+    out_cancel = io.StringIO()
+    con_cancel = Console(file=out_cancel, width=75, height=35, force_terminal=False, color_system=None)
+    it_cancel = iter(["b"])
+    monkeypatch.setattr(con_cancel, "input", lambda prompt="": next(it_cancel))
+    msg_c, _ = _handle_confront_dragon(con_cancel, eng)
+    assert "Returned to Forge" in msg_c
+    assert eng.dragons_slain == 1
+
+    # Confirm confront [c] and fight until Greatsword Cataclysm Cleave defeats Ashen Wyrm
+    out_fight = io.StringIO()
+    con_fight = Console(file=out_fight, width=75, height=35, force_terminal=False, color_system=None)
+    # 'c' starts fight; spell -> attack -> block -> attack -> attack finishes 550 HP
+    inputs = iter(["c", "s", "a", "b", "a", "a", "a", ""])
+    monkeypatch.setattr(con_fight, "input", lambda prompt="": next(inputs, "a"))
+    msg_f, _ = _handle_confront_dragon(con_fight, eng)
+    assert "Ashen Wyrm" in msg_f
+    assert eng.dragons_slain == 2
+
+    saves.save_slot(1, eng)
+    restored = saves.load_engine(1, rng=random.Random(15))
+    assert restored is not None
+    assert restored.dragons_slain == 2
+    assert restored.dragon_bounty_claimed_today is True
+    assert restored.equipped_blade is not None

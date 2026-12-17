@@ -6,7 +6,12 @@ import random
 from dataclasses import dataclass
 from enum import Enum
 
-from forge.engine.combat import can_survive_ambush
+from forge.engine.combat import (
+    AMBUSH_MIN_STRIKES,
+    can_survive_ambush,
+    compute_combat_stats,
+    endless_dragon_profile,
+)
 from forge.engine.items import (
     OUTCOME_ORDER,
     SOUL_ITEM_BY_ID,
@@ -115,6 +120,7 @@ class Blade:
     selected_for_tribute: bool = False
     blessed_tribute: bool = False
     phoenix_ward: bool = False
+    equipped_for_battle: bool = False
 
     @property
     def blueprint(self) -> WeaponBlueprint:
@@ -147,6 +153,7 @@ class Blade:
             selected_for_tribute=self.selected_for_tribute,
             blessed_tribute=self.blessed_tribute,
             phoenix_ward=self.phoenix_ward,
+            equipped_for_battle=False,
         )
 
     def to_dict(self) -> dict:
@@ -161,6 +168,7 @@ class Blade:
             "selected_for_tribute": self.selected_for_tribute,
             "blessed_tribute": self.blessed_tribute,
             "phoenix_ward": self.phoenix_ward,
+            "equipped_for_battle": self.equipped_for_battle,
         }
 
     @classmethod
@@ -179,6 +187,7 @@ class Blade:
             selected_for_tribute=bool(data.get("selected_for_tribute", False)),
             blessed_tribute=bool(data.get("blessed_tribute", False)),
             phoenix_ward=bool(data.get("phoenix_ward", False)),
+            equipped_for_battle=bool(data.get("equipped_for_battle", False)),
         )
 
 
@@ -272,6 +281,8 @@ class ForgeEngine:
         self.highest_blade_value: int = 0
         self.total_tribute_paid: int = 0
         self.dragon_slain: bool = False
+        self.dragons_slain: int = 0
+        self.dragon_bounty_claimed_today: bool = False
         self.last_day_report: DayReport | None = None
         self.log: list[str] = []
 
@@ -323,7 +334,60 @@ class ForgeEngine:
 
     def selected_tribute_blades(self) -> list[Blade]:
         """Return all owned blades currently marked for Dragon Tribute."""
-        return [b for b in self.all_owned_blades() if b.selected_for_tribute]
+        return [b for b in self.all_owned_blades() if b.selected_for_tribute and not b.equipped_for_battle]
+
+    @property
+    def can_equip_blade(self) -> bool:
+        """Whether combat-sword equipping is unlocked (Day 30 finale or Endless Mode)."""
+        return self.is_finale_day or self.endless
+
+    @property
+    def equipped_blade(self) -> Blade | None:
+        """Return the blade explicitly equipped for dragon combat, if any."""
+        for blade in self.all_owned_blades():
+            if blade.equipped_for_battle:
+                return blade
+        return None
+
+    def equip_blade_at(self, owned_index: int) -> ActionResult:
+        """Equip an owned sword for dragon battle and protect it from Tribute."""
+        if self.phase != RunPhase.PLAYING:
+            return ActionResult(False, "Cannot equip swords right now.")
+        if not self.can_equip_blade:
+            return ActionResult(False, f"Combat equip unlocks on Day {FINALE_DAY}.")
+        blades = self.all_owned_blades()
+        if not (0 <= owned_index < len(blades)):
+            return ActionResult(False, "Invalid sword selection.")
+
+        target = blades[owned_index]
+        for blade in blades:
+            blade.equipped_for_battle = False
+        target.equipped_for_battle = True
+        target.selected_for_tribute = False
+        stats = compute_combat_stats(target)
+        warn = (
+            f" (WARN: < Lv {AMBUSH_MIN_STRIKES} ambush check!)"
+            if (self.is_finale_day and target.strikes < AMBUSH_MIN_STRIKES)
+            else ""
+        )
+        msg = (
+            f"Equipped {target.name} (Lv {target.strikes}, ATK:{stats.atk} BLK:{stats.blk})!"
+            f"{warn}"
+        )
+        self._add_log(msg)
+        return ActionResult(True, msg)
+
+    def unequip_blade(self) -> ActionResult:
+        """Unequip the currently equipped Day 30 combat sword."""
+        if self.phase != RunPhase.PLAYING:
+            return ActionResult(False, "Cannot unequip swords right now.")
+        eq = self.equipped_blade
+        if eq is None:
+            return ActionResult(False, "No sword is currently equipped.")
+        eq.equipped_for_battle = False
+        msg = f"Unequipped {eq.name}."
+        self._add_log(msg)
+        return ActionResult(True, msg)
 
     def _record_seen(self, blade: Blade) -> None:
         self.seen_forms.add(f"{blade.weapon_id}:{blade.evolution_stage}")
@@ -347,6 +411,8 @@ class ForgeEngine:
         if not (0 <= sword_index < len(self.swords)):
             return ActionResult(False, "Invalid sword selection.")
         blade = self.swords[sword_index]
+        if blade.equipped_for_battle:
+            return ActionResult(False, f"Unequip {blade.name} before installing in Armory.")
         passive = passive_for_form(blade.weapon_id, blade.evolution_stage)
         if passive is None:
             return ActionResult(
@@ -896,6 +962,8 @@ class ForgeEngine:
         if self.blade is None:
             return ActionResult(False, "No active sword on the anvil.")
         blade = self.blade
+        if blade.equipped_for_battle:
+            return ActionResult(False, f"{blade.name} is equipped for battle! Unequip it first.")
         blade.selected_for_tribute = not blade.selected_for_tribute
         if blade.selected_for_tribute:
             self.swords.append(blade)
@@ -912,6 +980,8 @@ class ForgeEngine:
         if not (0 <= owned_index < len(blades)):
             return ActionResult(False, "Invalid sword selection.")
         blade = blades[owned_index]
+        if blade.equipped_for_battle:
+            return ActionResult(False, f"{blade.name} is equipped for battle! Unequip it first.")
         blade.selected_for_tribute = not blade.selected_for_tribute
         if blade.selected_for_tribute and blade is self.blade:
             self.swords.append(blade)
@@ -950,6 +1020,8 @@ class ForgeEngine:
             return ActionResult(False, "No active sword to feed.")
 
         blade = self.blade
+        if blade.equipped_for_battle:
+            return ActionResult(False, f"Unequip {blade.name} before feeding Relic Machine.")
         self.swords_forged += 1
         self.highest_blade_value = max(self.highest_blade_value, blade.value)
         credits = 2 if (self.has_relic("relic_recycler") and blade.strikes >= 10) else 1
@@ -1160,14 +1232,18 @@ class ForgeEngine:
             self._add_log(f"Auto-stored {stored_name} in Sword List at dusk.")
         self.last_broken_blade = None
 
-        tributed = [b for b in self.swords if b.selected_for_tribute]
+        tributed = [
+            b for b in self.swords if b.selected_for_tribute and not b.equipped_for_battle
+        ]
         quota = self.current_quota
         is_finale = self.is_finale_day
 
         if tributed:
             vals = [self.preview_tribute_value(b) for b in tributed]
             money_earned = sum(vals)
-            self.swords = [b for b in self.swords if not b.selected_for_tribute]
+            self.swords = [
+                b for b in self.swords if not (b.selected_for_tribute and not b.equipped_for_battle)
+            ]
             self.money += money_earned
             self.total_tribute_paid += money_earned
             self.swords_forged += len(tributed)
@@ -1344,6 +1420,10 @@ class ForgeEngine:
         """Start the next day and add fresh Dragon swords into the integrated Sword List."""
         self.day += 1
         self.blade = None
+        if not self.endless:
+            for b in self.swords:
+                b.equipped_for_battle = False
+        self.dragon_bounty_claimed_today = False
         self.last_broken_blade = None
         self.quench_used_today = False
         self.relic_reroll_used_today = False
@@ -1385,20 +1465,27 @@ class ForgeEngine:
             return None
         return max(pool, key=lambda b: (b.strikes, b.value))
 
+    def combat_blade_for_finale(self) -> Blade | None:
+        """Return the explicitly equipped sword if present, else the strongest remaining blade."""
+        if self.equipped_blade is not None:
+            return self.equipped_blade
+        return self.strongest_combat_sword()
+
     def resolve_ambush(self) -> tuple[bool, Blade | None]:
-        """Check whether the smith's strongest remaining blade stops Ignis-Vael's lunge."""
-        strongest = self.strongest_combat_sword()
-        if can_survive_ambush(strongest):
+        """Check whether the smith's combat blade stops Ignis-Vael's lunge."""
+        chosen = self.combat_blade_for_finale()
+        if can_survive_ambush(chosen):
             self.phase = RunPhase.BOSS_BATTLE
-            return True, strongest
+            return True, chosen
         self.phase = RunPhase.GAME_OVER
         self._add_log("Ignis-Vael's ambush shattered your last defense!")
-        return False, strongest
+        return False, chosen
 
     def finish_boss_battle(self, won: bool) -> None:
         """Finalize run outcome after the Day 30 Attack/Block/Spell boss battle."""
         if won:
             self.dragon_slain = True
+            self.dragons_slain = max(1, self.dragons_slain + 1)
             self.phase = RunPhase.VICTORY
             self._add_log("IGNIS-VAEL SLAIN! The mountain forge is free!")
         else:
@@ -1406,9 +1493,47 @@ class ForgeEngine:
             self.phase = RunPhase.GAME_OVER
             self._add_log("Fell in battle against Ignis-Vael!")
 
+    def next_endless_dragon(self) -> tuple[str, int, float]:
+        """Return (name, max_hp, damage_mult) for the next Endless Mode dragon fight."""
+        return endless_dragon_profile(max(1, self.dragons_slain))
+
+    def finish_endless_dragon_battle(self, won: bool, dragon_name: str) -> ActionResult:
+        """Resolve an optional Endless Mode dragon confrontation without ending a won run."""
+        if not self.endless:
+            return ActionResult(False, "Endless confrontations unlock after Day 30 victory.")
+        if won:
+            tier = max(1, self.dragons_slain)
+            self.dragons_slain += 1
+            if not self.dragon_bounty_claimed_today:
+                self.dragon_bounty_claimed_today = True
+                bounty = 500 + 250 * tier
+                self.money += bounty
+                self.relic_swords += 1
+                msg = (
+                    f"Slain {dragon_name}! Daily Bounty: +${bounty:,} & +1 Relic Sword!"
+                )
+            else:
+                msg = f"Slain {dragon_name}! (Dragons slain: {self.dragons_slain})"
+            self._add_log(msg)
+            return ActionResult(True, msg)
+
+        self.lives = max(0, self.lives - 1)
+        if self.lives <= 0:
+            self.phase = RunPhase.GAME_OVER
+            msg = f"Fell against {dragon_name}! 0 Lives remaining."
+        else:
+            msg = (
+                f"Forced back by {dragon_name}! -1 Life "
+                f"({self.lives}/{self.max_lives})."
+            )
+        self._add_log(msg)
+        return ActionResult(False, msg)
+
     def enter_endless(self) -> list[WeaponBlueprint]:
         """Continue past Day 30 victory into Endless Mode."""
         self.endless = True
+        for b in self.all_owned_blades():
+            b.equipped_for_battle = False
         return self.advance_day()
 
     def to_dict(self) -> dict:
@@ -1445,6 +1570,8 @@ class ForgeEngine:
             "highest_blade_value": self.highest_blade_value,
             "total_tribute_paid": self.total_tribute_paid,
             "dragon_slain": self.dragon_slain,
+            "dragons_slain": self.dragons_slain,
+            "dragon_bounty_claimed_today": self.dragon_bounty_claimed_today,
             "log": list(self.log),
         }
 
@@ -1515,10 +1642,22 @@ class ForgeEngine:
         eng.blade = Blade.from_dict(raw_blade) if isinstance(raw_blade, dict) else None
         if eng.blade is not None:
             eng._record_seen(eng.blade)
+        for inst in eng.installed_swords:
+            inst.equipped_for_battle = False
+        seen_eq = False
+        for b in eng.all_owned_blades():
+            if b.equipped_for_battle:
+                if seen_eq:
+                    b.equipped_for_battle = False
+                else:
+                    b.selected_for_tribute = False
+                    seen_eq = True
         raw_broken = data.get("last_broken_blade")
         eng.last_broken_blade = (
             Blade.from_dict(raw_broken) if isinstance(raw_broken, dict) else None
         )
+        if eng.last_broken_blade is not None:
+            eng.last_broken_blade.equipped_for_battle = False
         eng.quench_used_today = bool(data.get("quench_used_today", False))
         eng.relic_reroll_used_today = bool(data.get("relic_reroll_used_today", False))
         eng.tribute_carryover = max(0, int(data.get("tribute_carryover", 0)))
@@ -1542,6 +1681,9 @@ class ForgeEngine:
         eng.highest_blade_value = max(0, int(data.get("highest_blade_value", 0)))
         eng.total_tribute_paid = max(0, int(data.get("total_tribute_paid", 0)))
         eng.dragon_slain = bool(data.get("dragon_slain", False))
+        default_slain = 1 if eng.dragon_slain else 0
+        eng.dragons_slain = max(default_slain, int(data.get("dragons_slain", default_slain)))
+        eng.dragon_bounty_claimed_today = bool(data.get("dragon_bounty_claimed_today", False))
         eng.last_day_report = None
         eng.log = [str(entry) for entry in data.get("log", [])][-30:]
         return eng
