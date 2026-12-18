@@ -1,6 +1,6 @@
 [project]
 name = "forgenux"
-version = "1.0.0"
+version = "1.1.0"
 description = "ForgeNux: A turn-based push-your-luck blacksmithing roguelite in a 75x35 TUI"
 readme = "README.md"
 requires-python = ">=3.10"

@@ -5,6 +5,17 @@ All notable changes to **ForgeNux** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`
 with git release tags (`v1.0.0`, `v1.1.0`, etc.).
 
+## [1.1.0] - 2026-12-17
+
+### Added
+- **Day 30 Pre-Tribute Sword Equip (`[H]`)**: Equip any owned sword on Day 30 (from the Forge, `[T]` Tribute screen, or the pre-tribute confirmation prompt at `[E] End Day`) to protect it from Tribute and wield that specific blade in the Ignis-Vael ambush & battle.
+- **Endless Mode Dragon Confrontations (`[C]`)**: Unlocked `[H]` Equip (persisting across Endless days) and `[C] Dragon` confrontation in Endless Mode (`Day 31+`) to challenge scaling Rival Wyrms (*Ashen Wyrm*, *Cinder Sovereign*, *Abyssal Drake*, *Elder Wyrm Mk.N*) for daily bounties (`+$` and `+1 Relic Sword`) or rematches.
+- **Save Slot Delete Confirmation**: Added an explicit `[Y/N]` confirmation prompt (defaulting safely to `N`) highlighting the target slot's Day and `$` before deleting an occupied save slot.
+- **Git & Release Skills + Installation Docs**: Added project-local `.agents/skills/git-safe-commit` and `.agents/skills/forgenux-release`, and documented clone + `venv` setup steps in `README.md`.
+
+### Fixed
+- **Battle Spell Descriptions**: Displayed full, unclipped Form 6/6 Apex Spell descriptions in combat both when Ready and while on Cooldown.
+
 ## [1.0.0] - 2026-12-09
 
 ### Added
