@@ -676,7 +676,10 @@ def _play_run(
                 if cmd == "e":
                     engine.enter_endless()
                     encyclopedia.record_forms(engine.seen_forms)
-                    notice = "ENDLESS MODE! [H] Equip & [C] Confront Rival Wyrms anytime!"
+                    notice = (
+                        f"ENDLESS MODE! HP {engine.lives}/{engine.max_lives} -- "
+                        "[H] Equip & [C] Confront Rival Wyrms!"
+                    )
                     notice_style = "bold bright_red"
                     continue
             else:

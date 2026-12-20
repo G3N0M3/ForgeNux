@@ -1486,8 +1486,15 @@ class ForgeEngine:
         if won:
             self.dragon_slain = True
             self.dragons_slain = max(1, self.dragons_slain + 1)
+            old_lives = self.lives
+            self.lives = self.max_lives
             self.phase = RunPhase.VICTORY
-            self._add_log("IGNIS-VAEL SLAIN! The mountain forge is free!")
+            hp_note = (
+                f" HP refreshed ({self.lives}/{self.max_lives})!"
+                if old_lives < self.max_lives
+                else ""
+            )
+            self._add_log(f"IGNIS-VAEL SLAIN! The mountain forge is free!{hp_note}")
         else:
             self.dragon_slain = False
             self.phase = RunPhase.GAME_OVER
@@ -1504,16 +1511,23 @@ class ForgeEngine:
         if won:
             tier = max(1, self.dragons_slain)
             self.dragons_slain += 1
+            old_lives = self.lives
+            self.lives = self.max_lives
+            hp_note = (
+                f" HP refreshed ({self.lives}/{self.max_lives})!"
+                if old_lives < self.max_lives
+                else f" HP full ({self.lives}/{self.max_lives})!"
+            )
             if not self.dragon_bounty_claimed_today:
                 self.dragon_bounty_claimed_today = True
                 bounty = 500 + 250 * tier
                 self.money += bounty
                 self.relic_swords += 1
                 msg = (
-                    f"Slain {dragon_name}! Daily Bounty: +${bounty:,} & +1 Relic Sword!"
+                    f"Slain {dragon_name}! +${bounty:,}, +1 Relic Sword!{hp_note}"
                 )
             else:
-                msg = f"Slain {dragon_name}! (Dragons slain: {self.dragons_slain})"
+                msg = f"Slain {dragon_name}! (Slain: {self.dragons_slain}){hp_note}"
             self._add_log(msg)
             return ActionResult(True, msg)
 

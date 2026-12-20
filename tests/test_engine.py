@@ -790,8 +790,10 @@ def test_day_30_equip_sword_protects_tribute_and_drives_ambush():
 def test_endless_mode_equip_persistence_and_dragon_confrontation():
     eng = ForgeEngine(rng=_StubRng())
     eng.day = FINALE_DAY
+    eng.lives = 1
     eng.finish_boss_battle(True)
     assert eng.dragons_slain == 1
+    assert eng.lives == eng.max_lives  # Day 30 victory refreshes HP to full
     eng.enter_endless()
     assert eng.can_equip_blade is True
     assert eng.day == FINALE_DAY + 1
@@ -805,23 +807,28 @@ def test_endless_mode_equip_persistence_and_dragon_confrontation():
     assert eng.day == FINALE_DAY + 2
     assert eng.equipped_blade is apex
 
-    # Endless dragon tiers scale and daily bounty is awarded once per day
+    # Endless dragon tiers scale, daily bounty is awarded once per day, and victory refreshes HP
     d1_name, d1_hp, d1_mult = eng.next_endless_dragon()
     assert d1_name == "Ashen Wyrm" and d1_hp == 550 and d1_mult > 1.0
     money_before = eng.money
     rs_before = eng.relic_swords
+    eng.lives = 1
     win1 = eng.finish_endless_dragon_battle(True, d1_name)
     assert win1.ok
+    assert eng.lives == eng.max_lives
+    assert "HP refreshed" in win1.message
     assert eng.dragons_slain == 2
     assert eng.money > money_before
     assert eng.relic_swords == rs_before + 1
 
-    # Same-day second victory scales to Tier 2 without repeating daily bounty
+    # Same-day second victory scales to Tier 2, still refreshes HP without repeating daily bounty
     d2_name, d2_hp, _ = eng.next_endless_dragon()
     assert d2_name == "Cinder Sovereign" and d2_hp == 650
     money_after_first = eng.money
+    eng.lives = 2
     win2 = eng.finish_endless_dragon_battle(True, d2_name)
     assert win2.ok
+    assert eng.lives == eng.max_lives
     assert eng.dragons_slain == 3
     assert eng.money == money_after_first
 

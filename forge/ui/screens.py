@@ -1126,7 +1126,7 @@ def build_equip_sword_screen(
     )
 
     if confront:
-        default_notice = "Equip/confirm your blade, then press [C] to battle!"
+        default_notice = "Equip/confirm your blade, then [C] to battle (win refreshes HP!)."
     elif pre_tribute:
         default_notice = "Confirm your equipped sword before paying Tribute."
     else:
