@@ -62,7 +62,7 @@ def _handle_weapon_select(console, engine: ForgeEngine) -> tuple[str, str]:
         valid = [str(i) for i in range(1, len(shown) + 1)] + ["b"]
         if total_pages > 1:
             valid.extend(["p", "x"])
-        prompt_str = f"Pick [1-{len(shown)} / B]:" if shown else "Back [B]:"
+        prompt_str = "Pick:" if shown else "Back:"
         choice = prompt_choice(console, prompt_str, valid)
         if choice == "b":
             return "Cancelled sword selection.", "dim"
@@ -100,8 +100,7 @@ def _handle_tribute_select(console, engine: ForgeEngine) -> tuple[str, str]:
             valid.append("h")
         if total_pages > 1:
             valid.extend(["p", "x"])
-        h_part = "/H" if engine.can_equip_blade else ""
-        prompt_str = f"Toggle [1-{len(shown)}{h_part} / B]:" if shown else "Back [B]:"
+        prompt_str = "Toggle:" if shown else "Back:"
         choice = prompt_choice(console, prompt_str, valid, default="b")
         if choice == "b":
             return last_msg, last_style
@@ -180,17 +179,7 @@ def _run_equip_screen(
         if confront and (engine.equipped_blade is not None or engine.remaining_combat_swords()):
             valid.append("c")
 
-        parts: list[str] = []
-        if shown:
-            parts.append(f"1-{len(shown)}")
-        if engine.equipped_blade is not None:
-            parts.append("0=Unequip")
-        if confront and "c" in valid:
-            parts.append("C=Fight Dragon")
-        if pre_tribute:
-            parts.append("E=Pay Tribute")
-        parts.append("B=Cancel" if (pre_tribute or confront) else "B=Back")
-        choice = prompt_choice(console, f"Equip [{', '.join(parts)}]:", valid, default="b")
+        choice = prompt_choice(console, "Equip:", valid, default="b")
 
         if choice == "b":
             return False, notice, notice_style
@@ -271,10 +260,7 @@ def _handle_relic_machine(console, engine: ForgeEngine) -> tuple[str, str]:
         valid = [str(i) for i in range(1, len(engine.relic_shop) + 1)] + ["b"]
         if can_reroll:
             valid.append("f")
-        buy_part = f"Buy [1-{len(engine.relic_shop)}]" if engine.relic_shop else ""
-        reroll_part = "[F] Refresh" if can_reroll else ""
-        prompt_parts = [p for p in (buy_part, reroll_part, "[B] Back") if p]
-        prompt_str = " / ".join(prompt_parts) + ":"
+        prompt_str = "Buy:" if engine.relic_shop else "Choice:"
         cmd = prompt_choice(console, prompt_str, valid, default="b")
         if cmd == "b":
             return last_msg, last_style
@@ -294,12 +280,12 @@ def _handle_inspect_relics(console, engine: ForgeEngine) -> tuple[str, str]:
     while True:
         render_screen(console, build_relic_inspect_screen(engine))
         if not engine.relics:
-            prompt_choice(console, "Back [B]:", ["b"], default="b")
+            prompt_choice(console, "Back:", ["b"], default="b")
             return "Inspected relics.", "dim"
         valid = [str(i) for i in range(1, len(engine.relics) + 1)] + ["b"]
         cmd = prompt_choice(
             console,
-            f"Remove [1-{len(engine.relics)}] or [B] Back:",
+            "Remove:",
             valid,
             default="b",
         )
@@ -324,7 +310,7 @@ def _handle_use_item(console, engine: ForgeEngine) -> tuple[str, str]:
         valid = [str(i) for i in range(1, len(shown) + 1)] + ["b"]
         if total_pages > 1:
             valid.extend(["p", "x"])
-        cmd = prompt_choice(console, f"Use Item [1-{len(shown)} / B]:", valid, default="b")
+        cmd = prompt_choice(console, "Use Item:", valid, default="b")
         if cmd == "b":
             return "Kept items.", "dim"
         if cmd == "p" and total_pages > 1:
@@ -355,7 +341,7 @@ def _handle_soul_merchant(console, engine: ForgeEngine) -> tuple[str, str]:
         n_items = len(engine.soul_items)
         total = n_swords + n_items
         valid = [str(i) for i in range(1, total + 1)] + ["b"]
-        prompt_str = f"Buy [1-{total}] or [B] Back:" if total > 0 else "Back [B]:"
+        prompt_str = "Buy:" if total > 0 else "Back:"
         cmd = prompt_choice(console, prompt_str, valid, default="b")
         if cmd == "b":
             return (notice or "Returned from Soul Merchant.", notice_style if notice else "dim")
@@ -381,7 +367,7 @@ def _run_dragon_tutorial(console, engine: ForgeEngine) -> None:
                 dragon_tip=(title, line1, line2),
             ),
         )
-        cmd = prompt_choice(console, "Tutorial [Enter=Next / S=Skip]:", ["", "s"], default="")
+        cmd = prompt_choice(console, "Tutorial:", ["", "s"], default="")
         if cmd == "s":
             return
 
@@ -404,7 +390,7 @@ def _handle_load_slot(
         )
         cmd = prompt_choice(
             console,
-            "Load [1-3], [D] Delete, or [B] Back:",
+            "Load:",
             ["1", "2", "3", "d", "b"],
             default="b",
         )
@@ -413,7 +399,7 @@ def _handle_load_slot(
         if cmd == "d":
             del_cmd = prompt_choice(
                 console,
-                "Delete Slot [1-3] or [B] Back:",
+                "Delete Slot:",
                 ["1", "2", "3", "b"],
                 default="b",
             )
@@ -440,7 +426,7 @@ def _handle_load_slot(
                     )
                     confirm = prompt_choice(
                         console,
-                        f"Confirm delete Slot {slot_num}? [Y/N]:",
+                        f"Confirm delete Slot {slot_num}?",
                         ["y", "n"],
                         default="n",
                     )
@@ -477,7 +463,7 @@ def _handle_save_and_quit(
     )
     cmd = prompt_choice(
         console,
-        "Save [1-3], [X] Exit (No Save), or [B] Back:",
+        "Save:",
         ["1", "2", "3", "x", "b"],
         default="b",
     )
@@ -499,7 +485,7 @@ def _handle_encyclopedia(console, encyclopedia: EncyclopediaManager) -> tuple[st
         )
         cmd = prompt_choice(
             console,
-            "Stage [1-6], [P] Prev, [X] Next, [B] Back:",
+            "Inspect:",
             ["1", "2", "3", "4", "5", "6", "p", "x", "b"],
             default="b",
         )
@@ -533,7 +519,7 @@ def _handle_armory(console, engine: ForgeEngine) -> tuple[str, str]:
         valid.extend(f"r{idx}" for idx in range(1, len(engine.installed_swords) + 1))
         cmd = prompt_choice(
             console,
-            "Armory [1-6 Install / R1-R3 Retrieve / B Back]:",
+            "Armory:",
             valid,
             default="b",
         )
@@ -558,7 +544,7 @@ def _run_boss_battle(console, battle: DragonBattle) -> None:
         )
         cmd = prompt_choice(
             console,
-            "Combat [A] Attack / [B] Block / [S] Spell:",
+            "Combat:",
             ["a", "b", "s"],
         )
         if cmd == "a":
@@ -672,7 +658,7 @@ def _play_run(
             won = engine.phase == RunPhase.VICTORY
             render_screen(console, build_end_screen(engine, won=won))
             if won:
-                cmd = prompt_choice(console, "Choice [E/M]:", ["e", "m"], default="m")
+                cmd = prompt_choice(console, "Choice:", ["e", "m"], default="m")
                 if cmd == "e":
                     engine.enter_endless()
                     encyclopedia.record_forms(engine.seen_forms)
@@ -689,24 +675,12 @@ def _play_run(
 
         # RunPhase.PLAYING
         render_screen(console, build_forge_screen(engine, notice=notice, notice_style=notice_style))
+        valid_actions = ["n", "s", "k", "t", "r", "a", "d", "m", "w", "u", "v", "i", "e", "q"]
+        if engine.can_equip_blade:
+            valid_actions.append("h")
         if engine.endless:
-            cmd = prompt_choice(
-                console,
-                "Action [N/S/K/T/H/C/R/A/D/M/W/U/V/I/E/Q]:",
-                ["n", "s", "k", "t", "h", "c", "r", "a", "d", "m", "w", "u", "v", "i", "e", "q"],
-            )
-        elif engine.is_finale_day:
-            cmd = prompt_choice(
-                console,
-                "Action [N/S/K/T/H/R/A/D/M/W/U/V/I/E/Q]:",
-                ["n", "s", "k", "t", "h", "r", "a", "d", "m", "w", "u", "v", "i", "e", "q"],
-            )
-        else:
-            cmd = prompt_choice(
-                console,
-                "Action [N/S/K/T/R/A/D/M/W/U/V/I/E/Q]:",
-                ["n", "s", "k", "t", "r", "a", "d", "m", "w", "u", "v", "i", "e", "q"],
-            )
+            valid_actions.append("c")
+        cmd = prompt_choice(console, "Action:", valid_actions)
 
         if cmd == "q":
             action = _handle_save_and_quit(console, engine, saves, slot_id)
@@ -767,7 +741,7 @@ def _play_run(
             encyclopedia.record_forms(engine.seen_forms)
         elif cmd == "v":
             render_screen(console, build_slots_screen(engine))
-            prompt_choice(console, "Back [Enter/B]:", ["", "b"], default="b")
+            prompt_choice(console, "Back:", ["", "b"], default="b")
             notice, notice_style = "Reviewed forging slots.", "cyan"
         elif cmd == "i":
             notice, notice_style = _handle_inspect_relics(console, engine)
@@ -789,7 +763,7 @@ def main() -> int:
     try:
         while True:
             render_screen(console, build_title_screen(saves.list_slots()))
-            choice = prompt_choice(console, "Select [N/C/E/Q]:", ["n", "c", "e", "q"])
+            choice = prompt_choice(console, "Select:", ["n", "c", "e", "q"])
             if choice == "q":
                 console.print("[dim]Farewell, Master Smith.[/dim]")
                 return 0

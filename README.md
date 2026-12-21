@@ -38,8 +38,10 @@ Once installed, you can launch `./play_forge` from any directory (or check the g
    - Browse all **48** weapon forms in the **Sword Encyclopedia (`[E]` Title / `[D]` Forge)**—only seen forms reveal their sprite, passive, or Apex Spell.
 5. **Relic Machine (`[R]` / `[M]`) & 33 Relics:** Feed spare swords (`[R]`) for Relic Swords, then buy **1–4 Sword Relics** (`[M]`, max **8** equipped; inspect/remove in `[I]`), including daily shop refreshes, surplus tribute carryover (`Tribute Ledger`), and Armory synergies (`Museum Plaque`).
 6. **Wandering Soul Merchant (`[W]`) & 35 Items:** Visits **every 3 days** (Days 3, 6, 9, ...) and stays open **all day** selling extra swords, permanent slot mods, next-strike buffs, active-blade scrolls/wards, *Soul Bell*, *Relic Chisel*, and *Soul Mender* (`[U]`).
-7. **Day 30 Betrayal & Boss Battle (`Attack / Block / Spell`):** At Day 30 dawn, the Soul Merchant warns you to keep a strong (**Lv 20+**) sword out of the final `$50,000` tribute. After paying tribute, Ignis-Vael attacks to silence you—parry the ambush to enter a turn-based **Attack / Block / Spell** duel featuring **8 unique Form 6/6 (Lv 50+) Apex Spells**!
-8. **3 Persistent Save Slots (`[C]` / `[Q]`):** Save your run into Slot `1–3` (`[Q]`) and resume anytime from that save point (`[C]`), overwriting or deleting only when you choose.
+7. **Day 30 Betrayal, Equip (`[H]`), Boss Battle (`Attack / Block / Spell`), & Endless Dragons (`[C]`):** At Day 30 dawn, the Soul Merchant warns you to keep a strong (**Lv 20+**) sword out of the final `$50,000` tribute. Equip your chosen sword (`[H]` in Forge/Tribute, or at the `[E]` pre-tribute prompt) to protect it from Tribute and wield it in the ambush & turn-based **Attack / Block / Spell** duel featuring **8 unique Form 6/6 (Lv 50+) Apex Spells** (with full descriptions shown both when Ready and on Cooldown).
+   - Defeating a dragon refreshes your **HP to full** (`lives = max_lives`).
+   - In **Endless Mode (`Day 31+`)**, `[H]` Equip persists across days and `[C]` Dragon lets you confront scaling Rival Wyrms anytime for daily bounties (`+$` and `+1 Relic Sword`) or rematches.
+8. **3 Persistent Save Slots (`[C]` / `[Q]`):** Save your run into Slot `1–3` (`[Q]`) and resume anytime from that save point (`[C]`), overwriting or deleting (with confirmation) only when you choose.
 
 ## Controls
 
@@ -47,6 +49,8 @@ Once installed, you can launch `./play_forge` from any directory (or check the g
 - `[S]` Strike the active sword on the anvil
 - `[K]` Store active sword back into your Sword List
 - `[T]` Toggle Tribute selection (handed over at `[E] End Day`)
+- `[H]` Equip a combat sword (Day 30 Finale & Endless Mode; protects from Tribute)
+- `[C]` Confront a scaling Rival Wyrm (Endless Mode `Day 31+`; winning refreshes HP)
 - `[R]` Feed active sword to Relic Machine (`+1 Relic Sword`)
 - `[A]` Open Forge Armory (`3` installed sword slots with stage-exact passives)
 - `[D]` Open Sword Encyclopedia (`[E]` on Title Screen)
